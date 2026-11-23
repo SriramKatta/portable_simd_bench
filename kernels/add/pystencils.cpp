@@ -1,5 +1,4 @@
 #include <cstddef>
-#include <span>
 #include <type_traits>
 
 #include "kernels/add/add.hpp"
@@ -13,14 +12,10 @@
 //
 //     namespace psb_generated
 //     {
-//         void add(std::span<double> dst, std::span<const double> a, std::span<const double> b);
+//         void add(double *dst, const double *a, const double *b, std::size_t n);
 //     }
 //
-// The script chose std::span over the raw kernel parameters (data pointers,
-// sizes, strides) because pystencils-sfg's documentation fixes the former
-// completely (its mapping to std::span, and the parameter order given by
-// .params()) but not the names or the order of the latter. The sources are
-// const because the contract passes const pointers.
+// Same parameters, in the same order, as kernels::add.
 //
 // The generated code lives in psb_generated, never in a namespace called
 // pystencils, so that it cannot clash with the tag backends::pystencils. The
@@ -33,15 +28,15 @@
 // that converts something silently. By-value parameters ignore top-level const
 // in the function type, so only the types that matter are compared.
 static_assert(std::is_same_v<decltype(&::psb_generated::add),
-                             void (*)(std::span<double>, std::span<const double>, std::span<const double>)>,
+                             void (*)(double *, const double *, const double *, std::size_t)>,
               "the generated psb_generated::add does not have the signature the wrapper expects: "
-              "void add(std::span<double> dst, std::span<const double> a, std::span<const double> b); "
+              "void add(double *dst, const double *a, const double *b, std::size_t n); "
               "check kernels/add/add_pystencils.py");
 
 namespace kernels
 {
     void add(backends::pystencils, double *RESTRICT_KW dst, const double *RESTRICT_KW a, const double *RESTRICT_KW b, std::size_t n)
     {
-        ::psb_generated::add(std::span<double>(dst, n), std::span<const double>(a, n), std::span<const double>(b, n));
+        ::psb_generated::add(dst, a, b, n);
     }
 }

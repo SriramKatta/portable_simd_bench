@@ -170,7 +170,9 @@ take as input. Switches:
 
 `psb_export_asm(<target>)` in `cmake/export_asm.cmake` does the work and is
 called from `psb_add_backend`, so new kernels and backends are exported without
-further changes. It can be called on any other library target as well.
+further changes. It can be called on any other library target as well. For ispc and
+pystencils, whose C++ files only forward the call, the kernel code itself is exported
+instead: the `.ispc` sources and the generated `.cpp` files (`SOURCES`/`OUTPUTS`).
 
 ## ARM
 
@@ -250,7 +252,8 @@ CMake branch that builds it has ever been compiled, and configure warns about
 that when ISPC is found. Only the C++ wrapper and the benchmark/test
 registration were exercised, against a stand-in for the ISPC function. Before
 trusting results: run `ctest`, and check the generated code for `memcpy` calls
-and the vector width. ISPC's own assembly is not part of the `asm` export yet.
+and the vector width. The `asm` export writes ISPC's own assembly (`ispc --emit-asm`,
+same options as the build) to `<kernel>/ispc.s`; target `asm_kernels_ispc_ispc_objects`.
 
 ## pystencils backend
 
@@ -269,8 +272,9 @@ cmake -S . -B build -DPystencilsSfg_PYTHON_INTERPRETER=/path/to/venv/bin/python
 `--target` handling and the kernel configuration they share are in
 `kernels/pystencils_common.py`. At build time each script emits
 `<kernel>_pystencils.hpp/.cpp` with an explicitly vectorized kernel and the function
-`psb_generated::<kernel>`, e.g. `psb_generated::copy(std::span<double>, std::span<const double>)`;
-`scale` and `triad` take the `double` scalar as a last parameter after the spans.
+`psb_generated::<kernel>` with the same raw-pointer parameters as the other backends, e.g.
+`psb_generated::copy(double *dst, const double *src, std::size_t n)`; `scale` and `triad`
+take the `double` scalar before `n` (see `ContiguousArray` in `kernels/pystencils_common.py`).
 The generated source is compiled inside `kernels_pystencils`, so it gets that
 backend's flags. `kernels/<kernel>/pystencils.cpp` defines
 `kernels::<kernel>(backends::pystencils, ...)` and forwards to it; a `static_assert`
@@ -293,8 +297,8 @@ never been run, so the generated code and the CMake branch that builds it are
 untested, and configure warns about that when the packages are found. The API
 names used were checked against the sources of pystencils 2.1 and pystencils-sfg
 0.3. Only the C++ wrapper and the benchmark/test registration were exercised,
-against a stand-in for the generated function. The generated code is not part
-of the `asm` export yet.
+against a stand-in for the generated function. The `asm` export compiles the generated
+`<kernel>_pystencils.cpp` to `<kernel>/pystencils.s`.
 
 ## Extending
 

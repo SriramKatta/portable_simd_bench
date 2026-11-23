@@ -6,7 +6,7 @@ The generated header declares
 
     namespace psb_generated
     {
-        void copy(std::span<double> dst, std::span<const double> src);
+        void copy(double *dst, const double *src, std::size_t n);
     }
 
 and kernels/copy/pystencils.cpp, the hand-written wrapper, calls it. Keep the two in sync.
@@ -27,7 +27,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pystencils as ps
 import pystencils_common as common
 from pystencilssfg import SourceFileGenerator
-from pystencilssfg.lang.cpp import std
 
 PROG = Path(__file__).name
 
@@ -45,14 +44,13 @@ with SourceFileGenerator(common.make_sfg_config(), keep_unknown_argv=True) as sf
     # a scalar loop for the remainder.
     copy_kernel = sfg.kernels.create(assignment, "copy_kernel", common.make_kernel_config(target))
 
-    # The interface is std::span rather than the raw kernel parameters (data pointers, sizes,
-    # strides), because the latter are named and ordered by pystencils and not documented.
-    # src is read-only, so its span has a const element type.
-    dst_span = std.span.from_field(dst)
-    src_span = std.span("const double").var("src")
+    # Same (pointers..., n) parameters as kernels::copy, see common.ContiguousArray.
+    dst_ptr = sfg.var("dst", "double *")
+    src_ptr = sfg.var("src", "const double *")
+    n = sfg.var("n", common.SIZE_T())
 
-    sfg.function("copy").params(dst_span, src_span)(
-        sfg.map_field(dst, dst_span),
-        sfg.map_field(src, src_span),
+    sfg.function("copy").params(dst_ptr, src_ptr, n)(
+        sfg.map_field(dst, common.ContiguousArray(dst_ptr, n)),
+        sfg.map_field(src, common.ContiguousArray(src_ptr, n)),
         sfg.call(copy_kernel),
     )

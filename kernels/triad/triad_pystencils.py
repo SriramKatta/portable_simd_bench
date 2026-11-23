@@ -6,7 +6,7 @@ The generated header declares
 
     namespace psb_generated
     {
-        void triad(std::span<double> dst, std::span<const double> a, std::span<const double> b, double scalar);
+        void triad(double *dst, const double *a, const double *b, double scalar, std::size_t n);
     }
 
 and kernels/triad/pystencils.cpp, the hand-written wrapper, calls it. Keep the two in sync.
@@ -29,7 +29,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pystencils as ps
 import pystencils_common as common
 from pystencilssfg import SourceFileGenerator
-from pystencilssfg.lang.cpp import std
 
 PROG = Path(__file__).name
 
@@ -48,17 +47,16 @@ with SourceFileGenerator(common.make_sfg_config(), keep_unknown_argv=True) as sf
     # a scalar loop for the remainder.
     triad_kernel = sfg.kernels.create(assignment, "triad_kernel", common.make_kernel_config(target))
 
-    # The interface is std::span rather than the raw kernel parameters (data pointers, sizes,
-    # strides), because the latter are named and ordered by pystencils and not documented.
-    # The sources are read-only, so their spans have a const element type.
-    dst_span = std.span.from_field(dst)
-    a_span = std.span("const double").var("a")
-    b_span = std.span("const double").var("b")
-    scalar = sfg.var("scalar", "double")
+    # Same (pointers..., n) parameters as kernels::triad, see common.ContiguousArray.
+    dst_ptr = sfg.var("dst", "double *")
+    a_ptr = sfg.var("a", "const double *")
+    b_ptr = sfg.var("b", "const double *")
+    scalar = common.kernel_scalar_param(triad_kernel, "scalar")
+    n = sfg.var("n", common.SIZE_T())
 
-    sfg.function("triad").params(dst_span, a_span, b_span, scalar)(
-        sfg.map_field(dst, dst_span),
-        sfg.map_field(a, a_span),
-        sfg.map_field(b, b_span),
+    sfg.function("triad").params(dst_ptr, a_ptr, b_ptr, scalar, n)(
+        sfg.map_field(dst, common.ContiguousArray(dst_ptr, n)),
+        sfg.map_field(a, common.ContiguousArray(a_ptr, n)),
+        sfg.map_field(b, common.ContiguousArray(b_ptr, n)),
         sfg.call(triad_kernel),
     )

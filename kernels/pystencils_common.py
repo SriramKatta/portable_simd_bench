@@ -15,11 +15,54 @@ import sys
 
 import pystencils as ps
 from pystencilssfg import SfgConfig
+from pystencilssfg.lang import AugExpr, SupportsFieldExtraction, cpptype
 
 # Namespace of the generated code. It must differ from the backend tag
 # backends::pystencils and from the repository's namespace kernels (pystencils-sfg puts
 # the kernels themselves into <outer namespace>::kernels).
 OUTER_NAMESPACE = "psb_generated"
+
+# std::size_t for the element count. pystencils' own type parser only knows the C types
+# (int64, uint64_t, ...), so the C++ type is declared through pystencils-sfg.
+SIZE_T = cpptype("std::size_t", "<cstddef>")
+
+
+class ContiguousArray(SupportsFieldExtraction):
+    """A raw pointer and an element count, mapped onto a one-dimensional pystencils field.
+
+    Passed to sfg.map_field(), it supplies the field's base pointer, its size (n) and its
+    stride (1: the array is contiguous), so the generated function can take the same
+    (pointers..., n) parameters as every other backend. This is the field-extraction
+    protocol that pystencils-sfg's own std::span mapping implements.
+    """
+
+    def __init__(self, ptr, n):
+        self._ptr = ptr
+        self._n = n
+
+    def _extract_ptr(self) -> AugExpr:
+        return self._ptr
+
+    def _extract_size(self, coordinate: int) -> AugExpr | None:
+        return self._n if coordinate == 0 else None
+
+    def _extract_stride(self, coordinate: int) -> AugExpr | None:
+        return AugExpr.format("1") if coordinate == 0 else None
+
+
+def kernel_scalar_param(kernel, name):
+    """Return the scalar parameter `name` of a kernel handle, for use in sfg.function().params().
+
+    It must be the kernel's own parameter object: pystencils-sfg 0.3 matches function
+    parameters to kernel parameters by identity, so a separately created sfg.var(name, ...)
+    is reported as an extraneous free variable. pystencils makes the parameter const;
+    top-level const on a by-value parameter does not change the function type.
+    """
+    matches = [p for p in kernel.scalar_parameters if p.name == name]
+    if len(matches) != 1:
+        raise ValueError(f"kernel has {len(matches)} scalar parameters named '{name}', expected 1")
+    return matches[0]
+
 
 # Targets worth offering. CurrentCPU is resolved below; the others are pystencils.Target members.
 TARGETS = ("CurrentCPU", "X86_SSE", "X86_AVX", "X86_AVX512", "ARM_NEON")
@@ -68,7 +111,7 @@ def make_kernel_config(target):
     )
     cfg.cpu.openmp.enable = False
     cfg.cpu.vectorize.enable = True
-    # std::span is contiguous, so the stride is 1. Without this assumption pystencils emits
+    # The arrays are contiguous, so the stride is 1. Without this assumption pystencils emits
     # strided (gather/scatter) accesses instead of packed loads and stores.
     cfg.cpu.vectorize.assume_inner_stride_one = True
     # The contract has no alignment requirement and nothing speculative is wanted.

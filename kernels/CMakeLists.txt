@@ -40,8 +40,9 @@ add_library(kernels INTERFACE)
 # backends built with different flags can share one source (autovec uses reference.cpp).
 # Every backend library gets the private definition PSB_BACKEND=<backend>, which a
 # shared source uses to name its tag type (backends::PSB_BACKEND).
-# NO_ASM_EXPORT: do not register the sources with psb_export_asm (the ispc wrapper
-# is only a forwarding call; the kernel itself is not C++).
+# NO_ASM_EXPORT: do not register the sources with psb_export_asm. For backends whose
+# C++ source is only a forwarding wrapper (ispc, pystencils); their kernel code is
+# exported separately below.
 function(psb_add_backend backend)
     cmake_parse_arguments(ARG "AUTOVEC;NO_ASM_EXPORT" "SOURCE_BACKEND" "COMPILE_OPTIONS;LINK_LIBRARIES" ${ARGN})
     # Convention: kernels/<kernel>/<backend>.cpp, unless SOURCE_BACKEND names another file.
@@ -99,6 +100,9 @@ if(PSB_HAVE_ISPC)
     # Convention: kernels/<kernel>/<kernel>.ispc.
     list(TRANSFORM PSB_KERNELS REPLACE "(.+)" "\\1/\\1.ispc" OUTPUT_VARIABLE PSB_ISPC_SOURCES)
     psb_target_ispc_sources(kernels_ispc SOURCES ${PSB_ISPC_SOURCES})
+    # The .ispc sources are compiled in kernels_ispc_ispc_objects: <kernel>/<kernel>.ispc
+    # is exported to <kernel>/ispc.s.
+    psb_export_asm(kernels_ispc_ispc_objects OUTPUT_NAME ispc)
     target_compile_definitions(kernels INTERFACE PSB_HAVE_ISPC)
 endif()
 
@@ -112,8 +116,6 @@ if(PSB_HAVE_PYSTENCILS)
                     "never been generated or built. Check the kernels/<kernel>/<kernel>_pystencils.py scripts, the "
                     "generated headers and the compile command before trusting it or its results.")
 
-    # NO_ASM_EXPORT: the wrapper is only a forwarding call, and the generated sources are
-    # not known to psb_export_asm yet.
     psb_add_backend(pystencils NO_ASM_EXPORT)
 
     # Convention: kernels/<kernel>/<kernel>_pystencils.py.
@@ -121,5 +123,15 @@ if(PSB_HAVE_PYSTENCILS)
     # pystencils_common.py is imported by every script, so editing it regenerates them.
     psb_target_pystencils_sources(kernels_pystencils SCRIPTS ${PSB_PYSTENCILS_SCRIPTS}
                                   DEPENDS pystencils_common.py)
+    # The generated <kernel>_pystencils.cpp holds the kernel: export it to <kernel>/pystencils.s.
+    get_target_property(psb_pystencils_generated kernels_pystencils SOURCES)
+    list(FILTER psb_pystencils_generated INCLUDE REGEX "/[^/]+_pystencils\\.cpp$")
+    set(psb_pystencils_asm "")
+    foreach(src IN LISTS psb_pystencils_generated)
+        cmake_path(GET src STEM stem)
+        string(REGEX REPLACE "_pystencils$" "" kernel "${stem}")
+        list(APPEND psb_pystencils_asm "${kernel}/pystencils.s")
+    endforeach()
+    psb_export_asm(kernels_pystencils SOURCES ${psb_pystencils_generated} OUTPUTS ${psb_pystencils_asm})
     target_compile_definitions(kernels INTERFACE PSB_HAVE_PYSTENCILS)
 endif()

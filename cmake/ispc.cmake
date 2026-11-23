@@ -42,7 +42,7 @@ endif()
 #
 # Creates the OBJECT library <target>_ispc_objects and adds its objects to <target>.
 # For each source ISPC also writes a header <source stem>_ispc.h (CMake's default
-# ISPC_HEADER_SUFFIX) into ${CMAKE_CURRENT_BINARY_DIR}/<target>_ispc_headers, which is a
+# ISPC_HEADER_SUFFIX) into ${CMAKE_BINARY_DIR}/ispc_headers/<target>, which is a
 # PRIVATE include directory of <target>: include it as "<stem>_ispc.h". All headers of a
 # target share that directory, so the source stems must be unique within a target.
 # Call it once per target (the object library name is derived from the target).
@@ -67,15 +67,18 @@ function(psb_target_ispc_sources target)
     # <target> (-march, -fno-tree-vectorize, -Wall, ...) ever reach it: the .ispc
     # sources live in their own ISPC-only OBJECT library.
     #
-    # CMake documents ISPC_HEADER_DIRECTORY as a path relative to
-    # CMAKE_CURRENT_BINARY_DIR, so the property gets the relative form and the
-    # include path below gets the absolute one.
+    # ISPC_HEADER_DIRECTORY is documented as relative to CMAKE_CURRENT_BINARY_DIR, but the
+    # Ninja and Makefile generators (checked with CMake 4.5) resolve it against the
+    # top-level CMAKE_BINARY_DIR, and an absolute path loses its leading '/'. So the
+    # headers go to a fixed directory under CMAKE_BINARY_DIR. The Makefile generators do
+    # not create it (ISPC then cannot write the header), hence file(MAKE_DIRECTORY).
     set(objects ${target}_ispc_objects)
-    set(header_subdir ${target}_ispc_headers)
-    set(header_dir ${CMAKE_CURRENT_BINARY_DIR}/${header_subdir})
+    set(header_dir_rel ispc_headers/${target})
+    set(header_dir ${CMAKE_BINARY_DIR}/${header_dir_rel})
+    file(MAKE_DIRECTORY ${header_dir})
 
     add_library(${objects} OBJECT ${ARG_SOURCES})
-    set_target_properties(${objects} PROPERTIES ISPC_HEADER_DIRECTORY ${header_subdir})
+    set_target_properties(${objects} PROPERTIES ISPC_HEADER_DIRECTORY ${header_dir_rel})
     # Optimisation level comes from CMAKE_ISPC_FLAGS_<CONFIG> (-O3 for Release).
     # --addressing=64: ISPC does addressing arithmetic in 32 bits by default, but
     # sizes are std::size_t and the chunk base in copy.ispc is a 64-bit offset.

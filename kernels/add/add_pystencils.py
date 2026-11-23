@@ -6,7 +6,7 @@ The generated header declares
 
     namespace psb_generated
     {
-        void add(std::span<double> dst, std::span<const double> a, std::span<const double> b);
+        void add(double *dst, const double *a, const double *b, std::size_t n);
     }
 
 and kernels/add/pystencils.cpp, the hand-written wrapper, calls it. Keep the two in sync.
@@ -27,7 +27,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pystencils as ps
 import pystencils_common as common
 from pystencilssfg import SourceFileGenerator
-from pystencilssfg.lang.cpp import std
 
 PROG = Path(__file__).name
 
@@ -45,16 +44,15 @@ with SourceFileGenerator(common.make_sfg_config(), keep_unknown_argv=True) as sf
     # a scalar loop for the remainder.
     add_kernel = sfg.kernels.create(assignment, "add_kernel", common.make_kernel_config(target))
 
-    # The interface is std::span rather than the raw kernel parameters (data pointers, sizes,
-    # strides), because the latter are named and ordered by pystencils and not documented.
-    # The sources are read-only, so their spans have a const element type.
-    dst_span = std.span.from_field(dst)
-    a_span = std.span("const double").var("a")
-    b_span = std.span("const double").var("b")
+    # Same (pointers..., n) parameters as kernels::add, see common.ContiguousArray.
+    dst_ptr = sfg.var("dst", "double *")
+    a_ptr = sfg.var("a", "const double *")
+    b_ptr = sfg.var("b", "const double *")
+    n = sfg.var("n", common.SIZE_T())
 
-    sfg.function("add").params(dst_span, a_span, b_span)(
-        sfg.map_field(dst, dst_span),
-        sfg.map_field(a, a_span),
-        sfg.map_field(b, b_span),
+    sfg.function("add").params(dst_ptr, a_ptr, b_ptr, n)(
+        sfg.map_field(dst, common.ContiguousArray(dst_ptr, n)),
+        sfg.map_field(a, common.ContiguousArray(a_ptr, n)),
+        sfg.map_field(b, common.ContiguousArray(b_ptr, n)),
         sfg.call(add_kernel),
     )
