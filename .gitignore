@@ -6,3 +6,8 @@ build-*/
 *.swp
 *~
 compile_commands.json
+docker/
+
+
+# python
+__pycache__/
