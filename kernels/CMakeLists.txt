@@ -33,24 +33,28 @@ endif()
 add_library(kernels INTERFACE)
 
 # psb_add_backend(<backend> [AUTOVEC] [NO_ASM_EXPORT] [SOURCE_BACKEND <name>]
-#                 [COMPILE_OPTIONS ...] [LINK_LIBRARIES ...])
+#                 [KERNELS ...] [COMPILE_OPTIONS ...] [LINK_LIBRARIES ...])
 # The auto-vectorizer is off unless AUTOVEC is given, so that a new backend cannot
 # pick up compiler-generated SIMD by forgetting a flag.
 # SOURCE_BACKEND: compile kernels/<kernel>/<name>.cpp instead of <backend>.cpp, so two
 # backends built with different flags can share one source (autovec uses reference.cpp).
+# KERNELS: the kernels this backend implements (default: all of PSB_KERNELS).
 # Every backend library gets the private definition PSB_BACKEND=<backend>, which a
 # shared source uses to name its tag type (backends::PSB_BACKEND).
 # NO_ASM_EXPORT: do not register the sources with psb_export_asm. For backends whose
 # C++ source is only a forwarding wrapper (ispc, pystencils); their kernel code is
 # exported separately below.
 function(psb_add_backend backend)
-    cmake_parse_arguments(ARG "AUTOVEC;NO_ASM_EXPORT" "SOURCE_BACKEND" "COMPILE_OPTIONS;LINK_LIBRARIES" ${ARGN})
+    cmake_parse_arguments(ARG "AUTOVEC;NO_ASM_EXPORT" "SOURCE_BACKEND" "KERNELS;COMPILE_OPTIONS;LINK_LIBRARIES" ${ARGN})
+    if(NOT ARG_KERNELS)
+        set(ARG_KERNELS ${PSB_KERNELS})
+    endif()
     # Convention: kernels/<kernel>/<backend>.cpp, unless SOURCE_BACKEND names another file.
     set(source_backend ${backend})
     if(ARG_SOURCE_BACKEND)
         set(source_backend ${ARG_SOURCE_BACKEND})
     endif()
-    list(TRANSFORM PSB_KERNELS APPEND /${source_backend}.cpp OUTPUT_VARIABLE sources)
+    list(TRANSFORM ARG_KERNELS APPEND /${source_backend}.cpp OUTPUT_VARIABLE sources)
     set(autovec_flags ${PSB_FLAGS_NO_AUTOVEC})
     if(ARG_AUTOVEC)
         set(autovec_flags "")
@@ -65,9 +69,8 @@ function(psb_add_backend backend)
         ${PSB_FLAGS_NO_LIBCALL_IDIOMS}
         ${autovec_flags}
         ${ARG_COMPILE_OPTIONS})
-    if(ARG_LINK_LIBRARIES)
-        target_link_libraries(${target} PRIVATE ${ARG_LINK_LIBRARIES})
-    endif()
+    # Header-only; used by the *_mdspan kernels.
+    target_link_libraries(${target} PRIVATE mdspan_headers ${ARG_LINK_LIBRARIES})
     if(NOT ARG_NO_ASM_EXPORT)
         if(ARG_SOURCE_BACKEND)
             psb_export_asm(${target} OUTPUT_NAME ${backend})
@@ -85,6 +88,10 @@ psb_add_backend(simd_intrinsics)
 psb_add_backend(xsimd           LINK_LIBRARIES xsimd)
 psb_add_backend(highway         LINK_LIBRARIES hwy)
 
+# The kernels of the optional backends below: all but PSB_CORE_ONLY_KERNELS.
+set(PSB_OPTIONAL_BACKEND_KERNELS ${PSB_KERNELS})
+list(REMOVE_ITEM PSB_OPTIONAL_BACKEND_KERNELS ${PSB_CORE_ONLY_KERNELS})
+
 # ---- ISPC backend (optional) -----------------------------------------------
 # Only when cmake/ispc.cmake found an ISPC compiler. The C++ wrapper
 # (<kernel>/ispc.cpp) goes through psb_add_backend like every other backend; the
@@ -95,10 +102,10 @@ if(PSB_HAVE_ISPC)
                     "never been built or run. Check the kernels/<kernel>/<kernel>.ispc files, the generated headers "
                     "and the compile command before trusting it or its results.")
 
-    psb_add_backend(ispc NO_ASM_EXPORT)
+    psb_add_backend(ispc NO_ASM_EXPORT KERNELS ${PSB_OPTIONAL_BACKEND_KERNELS})
 
     # Convention: kernels/<kernel>/<kernel>.ispc.
-    list(TRANSFORM PSB_KERNELS REPLACE "(.+)" "\\1/\\1.ispc" OUTPUT_VARIABLE PSB_ISPC_SOURCES)
+    list(TRANSFORM PSB_OPTIONAL_BACKEND_KERNELS REPLACE "(.+)" "\\1/\\1.ispc" OUTPUT_VARIABLE PSB_ISPC_SOURCES)
     psb_target_ispc_sources(kernels_ispc SOURCES ${PSB_ISPC_SOURCES})
     # The .ispc sources are compiled in kernels_ispc_ispc_objects: <kernel>/<kernel>.ispc
     # is exported to <kernel>/ispc.s.
@@ -116,10 +123,10 @@ if(PSB_HAVE_PYSTENCILS)
                     "never been generated or built. Check the kernels/<kernel>/<kernel>_pystencils.py scripts, the "
                     "generated headers and the compile command before trusting it or its results.")
 
-    psb_add_backend(pystencils NO_ASM_EXPORT)
+    psb_add_backend(pystencils NO_ASM_EXPORT KERNELS ${PSB_OPTIONAL_BACKEND_KERNELS})
 
     # Convention: kernels/<kernel>/<kernel>_pystencils.py.
-    list(TRANSFORM PSB_KERNELS REPLACE "(.+)" "\\1/\\1_pystencils.py" OUTPUT_VARIABLE PSB_PYSTENCILS_SCRIPTS)
+    list(TRANSFORM PSB_OPTIONAL_BACKEND_KERNELS REPLACE "(.+)" "\\1/\\1_pystencils.py" OUTPUT_VARIABLE PSB_PYSTENCILS_SCRIPTS)
     # pystencils_common.py is imported by every script, so editing it regenerates them.
     psb_target_pystencils_sources(kernels_pystencils SCRIPTS ${PSB_PYSTENCILS_SCRIPTS}
                                   DEPENDS pystencils_common.py)
@@ -135,3 +142,4 @@ if(PSB_HAVE_PYSTENCILS)
     psb_export_asm(kernels_pystencils SOURCES ${psb_pystencils_generated} OUTPUTS ${psb_pystencils_asm})
     target_compile_definitions(kernels INTERFACE PSB_HAVE_PYSTENCILS)
 endif()
+

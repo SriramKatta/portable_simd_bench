@@ -17,6 +17,10 @@
 #   PSB_EXPORT_ASM     (OFF) when ON, `asm` is part of the default build
 #   PSB_ASM_DIR        output directory (default <build>/asm)
 #   PSB_ASM_FLAGS      extra flags for the export ONLY (e.g. "-fverbose-asm -masm=intel")
+#   PSB_ASM_DEMANGLE   (ON) pipe every .s through c++filt (PSB_CXXFILT) so symbols read
+#                      as C++ names. The result is for reading and diffing; tools that
+#                      re-assemble it (llvm-mca, as) need it OFF, since demangled names
+#                      contain spaces and parentheses.
 #
 # Why a mirror instead of a hand-written command line: the exported assembly
 # must be what the benchmark runs. For each source we create an EXCLUDE_FROM_ALL
@@ -41,6 +45,25 @@ option(PSB_EXPORT_ASM "Build the assembly export as part of the default build" O
 set(PSB_ASM_DIR "${CMAKE_BINARY_DIR}/asm" CACHE PATH "Directory receiving the exported assembly")
 set(PSB_ASM_FLAGS "" CACHE STRING "Extra flags for the assembly export only (space-separated)")
 separate_arguments(PSB_ASM_FLAGS_LIST UNIX_COMMAND "${PSB_ASM_FLAGS}")
+option(PSB_ASM_DEMANGLE "Demangle C++ symbols in the exported assembly (c++filt)" ON)
+if(PSB_ASM_DEMANGLE)
+    find_program(PSB_CXXFILT NAMES c++filt llvm-cxxfilt DOC "C++ demangler for the assembly export")
+    if(NOT PSB_CXXFILT)
+        message(WARNING "PSB_ASM_DEMANGLE is ON but no c++filt/llvm-cxxfilt was found; "
+                        "the exported assembly keeps mangled names.")
+    endif()
+endif()
+
+# The command that turns the raw compiler output <in> into the final <out>: a demangling
+# filter, or a plain copy. Sets <var> to the COMMAND arguments.
+function(_psb_asm_finalize_command var in out)
+    if(PSB_ASM_DEMANGLE AND PSB_CXXFILT)
+        set(${var} ${CMAKE_COMMAND} -DCXXFILT=${PSB_CXXFILT} "-DASM_IN=${in}" "-DASM_OUT=${out}"
+                   -P "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/demangle_asm.cmake" PARENT_SCOPE)
+    else()
+        set(${var} ${CMAKE_COMMAND} -E copy "${in}" "${out}" PARENT_SCOPE)
+    endif()
+endfunction()
 
 set(psb_asm_all "")
 if(PSB_EXPORT_ASM)
@@ -122,14 +145,18 @@ function(psb_export_asm target)
             endforeach()
             set(defs "$<TARGET_PROPERTY:${target},COMPILE_DEFINITIONS>")
             set(incs "$<TARGET_PROPERTY:${target},INCLUDE_DIRECTORIES>")
+            set(raw "${CMAKE_CURRENT_BINARY_DIR}/psb_asm_raw/${rel_asm}")
+            cmake_path(GET raw PARENT_PATH raw_dir)
+            _psb_asm_finalize_command(finalize "${raw}" "${out}")
             add_custom_command(OUTPUT "${out}"
-                COMMAND ${CMAKE_COMMAND} -E make_directory "${out_dir}"
+                COMMAND ${CMAKE_COMMAND} -E make_directory "${out_dir}" "${raw_dir}"
                 COMMAND ${CMAKE_ISPC_COMPILER}
                         "$<$<BOOL:${defs}>:-D$<JOIN:${defs},;-D>>"
                         "$<$<BOOL:${incs}>:-I$<JOIN:${incs},;-I>>"
                         ${ispc_flags} ${ispc_config_flags}
                         "$<TARGET_PROPERTY:${target},COMPILE_OPTIONS>"
-                        --emit-asm -o "${out}" "${abs_src}"
+                        --emit-asm -o "${raw}" "${abs_src}"
+                COMMAND ${finalize}
                 DEPENDS "${abs_src}"
                 COMMENT "Exporting assembly ${rel_asm}"
                 VERBATIM COMMAND_EXPAND_LISTS)
@@ -163,9 +190,10 @@ function(psb_export_asm target)
         # Export-only flags last so they can override mirrored ones.
         target_compile_options(${helper} PRIVATE -S ${PSB_ASM_FLAGS_LIST})
 
+        _psb_asm_finalize_command(finalize "$<TARGET_OBJECTS:${helper}>" "${out}")
         add_custom_command(OUTPUT "${out}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${out_dir}"
-            COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_OBJECTS:${helper}>" "${out}"
+            COMMAND ${finalize}
             DEPENDS ${helper} "$<TARGET_OBJECTS:${helper}>"
             COMMENT "Exporting assembly ${rel_asm}"
             VERBATIM COMMAND_EXPAND_LISTS)

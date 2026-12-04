@@ -28,26 +28,33 @@ SIZE_T = cpptype("std::size_t", "<cstddef>")
 
 
 class ContiguousArray(SupportsFieldExtraction):
-    """A raw pointer and an element count, mapped onto a one-dimensional pystencils field.
+    """A raw pointer to a contiguous row-major array and its extents, mapped onto a pystencils field.
 
-    Passed to sfg.map_field(), it supplies the field's base pointer, its size (n) and its
-    stride (1: the array is contiguous), so the generated function can take the same
-    (pointers..., n) parameters as every other backend. This is the field-extraction
-    protocol that pystencils-sfg's own std::span mapping implements.
+    Passed to sfg.map_field(), it supplies the field's base pointer, its size in each
+    coordinate (the extents, outermost first) and its strides (row-major: the product of the
+    inner extents, 1 for the last coordinate), so the generated function can take the same
+    (pointers..., extents) parameters as every other backend. ContiguousArray(ptr, n) is a 1-D
+    array, ContiguousArray(ptr, rows, cols) a 2-D grid. This is the field-extraction protocol
+    that pystencils-sfg's own std::span and std::mdspan mappings implement.
     """
 
-    def __init__(self, ptr, n):
+    def __init__(self, ptr, *extents):
         self._ptr = ptr
-        self._n = n
+        self._extents = extents
 
     def _extract_ptr(self) -> AugExpr:
         return self._ptr
 
     def _extract_size(self, coordinate: int) -> AugExpr | None:
-        return self._n if coordinate == 0 else None
+        return self._extents[coordinate] if coordinate < len(self._extents) else None
 
     def _extract_stride(self, coordinate: int) -> AugExpr | None:
-        return AugExpr.format("1") if coordinate == 0 else None
+        if coordinate >= len(self._extents):
+            return None
+        inner = self._extents[coordinate + 1 :]
+        if not inner:
+            return AugExpr.format("1")
+        return AugExpr.format(" * ".join(["{}"] * len(inner)), *inner)
 
 
 def kernel_scalar_param(kernel, name):
@@ -103,15 +110,16 @@ def make_sfg_config():
     return sfg_config
 
 
-def make_kernel_config(target):
+def make_kernel_config(target, ghost_layers=0):
+    """ghost_layers: boundary layers the kernel skips in every coordinate (0: the whole field,
+    1: the interior of a stencil with neighbours at distance 1)."""
     cfg = ps.CreateKernelConfig(
         target=target,
-        # Iterate over the whole field: no ghost layers are skipped.
-        ghost_layers=0,
+        ghost_layers=ghost_layers,
     )
     cfg.cpu.openmp.enable = False
     cfg.cpu.vectorize.enable = True
-    # The arrays are contiguous, so the stride is 1. Without this assumption pystencils emits
+    # The innermost coordinate is contiguous, so its stride is 1. Without this assumption pystencils emits
     # strided (gather/scatter) accesses instead of packed loads and stores.
     cfg.cpu.vectorize.assume_inner_stride_one = True
     # The contract has no alignment requirement and nothing speculative is wanted.

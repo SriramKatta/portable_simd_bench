@@ -28,11 +28,32 @@ element (the STREAM convention: every array read or written counts once).
 | `scale` | STREAM scale, `dst[i] = scalar * src[i]`    | 16 |
 | `add`   | STREAM add, `dst[i] = a[i] + b[i]`          | 24 |
 | `triad` | STREAM triad, `dst[i] = a[i] + scalar * b[i]` | 24 |
+| `stencil5_raw`    | 2-D five-point stencil, raw pointer arithmetic (see below) | 16 |
+| `stencil5_mdspan` | the same stencil, `Kokkos::mdspan` indexing (see below)  | 16 |
 
 No array may overlap another, there is no alignment requirement, `n` may be anything
 including 0, and nothing outside `[0, n)` is touched. The multiply-add of `triad` may be
 contracted into a fused multiply-add, so its result may differ from the unfused form in the
 last bit; every backend uses FMA where the instruction set has it, so that they are comparable.
+
+The two `stencil5_*` kernels work on a row-major `rows x cols` grid and compute, for every
+interior point (`1 <= i < rows - 1`, `1 <= j < cols - 1`),
+`dst(i,j) = c_center*src(i,j) + c_neighbor*((src(i-1,j) + src(i+1,j)) + (src(i,j-1) + src(i,j+1)))`;
+the boundary is never written. They are the same kernel in two indexing styles, so that each
+backend's generated code can be compared between them (`asm/stencil5_raw/<backend>.s` against
+`asm/stencil5_mdspan/<backend>.s`):
+
+- `stencil5_raw`: one pointer per row (north, centre, south) plus offsets within the row.
+- `stencil5_mdspan`: `src` and `dst` wrapped in row-major `Kokkos::mdspan`s (`kernels/mdspan.hpp`,
+  the kokkos/mdspan single header from `cmake/mdspan.cmake`), elements addressed as `g(i, j)`
+  and SIMD loads from `&g(i, j)`. C++20 has no multi-argument `operator[]`, so mdspan's
+  `operator()` is enabled.
+
+`stencil5_mdspan` is listed in `PSB_CORE_ONLY_KERNELS` (top-level `CMakeLists.txt`): only the
+six C++ backends implement it, because ispc and pystencils generate their own indexing code,
+so the indexing style does not apply to them. Bytes per element count the grid read once and
+written once; items are interior points. The benchmark runs square grids from 64 x 64 to
+4096 x 4096.
 
 ## Layout
 
@@ -159,14 +180,18 @@ cmake --build build --target asm_kernels_xsimd   # one backend
 diff build/asm/copy/xsimd.s build/asm/copy/highway.s
 ```
 
-Output goes to `build/asm/<kernel>/<backend>.s`, in the form OSACA and llvm-mca
-take as input. Switches:
+Output goes to `build/asm/<kernel>/<backend>.s`. By default each file is run through
+`c++filt`, so symbols read as `kernels::copy(backends::xsimd, double*, ...)` rather than
+`_ZN7kernels4copy...`. Demangled names contain spaces and parentheses, which assemblers
+reject; configure with `-DPSB_ASM_DEMANGLE=OFF` to get files that OSACA and llvm-mca
+can take as input. Switches:
 
 | variable         | default       | effect                                               |
 |------------------|---------------|------------------------------------------------------|
 | `PSB_EXPORT_ASM` | `OFF`         | `ON` makes the export part of every normal build     |
 | `PSB_ASM_DIR`    | `<build>/asm` | where the files are written                          |
 | `PSB_ASM_FLAGS`  | empty         | extra flags for the export only, e.g. `-fverbose-asm -masm=intel` |
+| `PSB_ASM_DEMANGLE` | `ON`        | pipe every `.s` through `c++filt` (`PSB_CXXFILT`, found automatically) |
 
 `psb_export_asm(<target>)` in `cmake/export_asm.cmake` does the work and is
 called from `psb_add_backend`, so new kernels and backends are exported without
@@ -311,10 +336,13 @@ Add a kernel `foo`:
    the test are all built from that one list.
 3. Optional: an ISPC version is `kernels/foo/foo.ispc` plus `kernels/foo/ispc.cpp`, a pystencils version is
    `kernels/foo/foo_pystencils.py` plus `kernels/foo/pystencils.cpp`; when those backends are enabled the
-   build picks the files up automatically.
+   build picks the files up automatically. A kernel without them goes into `PSB_CORE_ONLY_KERNELS`, and its
+   header, test and benchmark use `PSB_FOR_EACH_CORE_BACKEND` instead of `PSB_FOR_EACH_BACKEND` /
+   `PSB_FOR_EACH_BUILT_BACKEND` (see `kernels/stencil5_mdspan/`).
 4. `bench/foo.cpp` and `tests/test_foo.cpp`.
    Build them on `bench/stream.hpp` (arrays, counters, size range) and `tests/stream_test.hpp` (the contract
    check, for kernels that compute `dst[i]` from `src[k][i]`); see `bench/triad.cpp` and `tests/test_triad.cpp`.
+   Two-dimensional stencils use `bench/stencil5.hpp` and `tests/stencil5_test.hpp` instead.
    A pystencils script for the kernel takes its `--target` handling and configuration from `kernels/pystencils_common.py`.
 
 Add a backend `bar`:

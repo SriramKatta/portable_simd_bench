@@ -46,7 +46,7 @@ include(cmake/xsimd.cmake)
 include(cmake/ghighway.cmake)
 include(cmake/ispc.cmake)
 include(cmake/pystencils.cmake)
-# include(cmake/mdspan.cmake)  # not needed until a multi-dimensional kernel is added
+include(cmake/mdspan.cmake)
 
 # Warnings for our own targets only (applied via this list, never globally).
 set(PSB_WARNING_FLAGS -Wall -Wextra)
@@ -55,7 +55,11 @@ include(cmake/export_asm.cmake)
 
 # The kernel list, written once: kernels/, bench/ and tests/ all derive their sources
 # from it (kernels/<kernel>/, bench/<kernel>.cpp, tests/test_<kernel>.cpp).
-set(PSB_KERNELS copy scale add triad)
+set(PSB_KERNELS copy scale add triad stencil5_raw stencil5_mdspan)
+# Kernels implemented only for the core (C++) backends, not for ispc and pystencils.
+# stencil5_mdspan compares mdspan indexing against stencil5_raw's pointer arithmetic,
+# which does not apply to backends that generate their own indexing code.
+set(PSB_CORE_ONLY_KERNELS stencil5_mdspan)
 
 add_subdirectory(kernels)
 add_subdirectory(bench)
