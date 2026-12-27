@@ -139,15 +139,6 @@ Every kernel has its own benchmark executable, `build/bench/bench_<kernel>` (`be
 for b in build/bench/bench_*; do "$b"; done
 ```
 
-In the `cusolvermp-srkatta-dev` container the default `g++` is 8.5, so enable
-GCC 15 first:
-
-```sh
-docker exec -it cusolvermp-srkatta-dev bash
-source /opt/rh/gcc-toolset-15/enable
-cd ~/workspace/research_space/portable_simd_bench
-```
-
 Useful benchmark invocations:
 
 ```sh
