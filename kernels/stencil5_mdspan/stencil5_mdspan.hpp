@@ -25,7 +25,7 @@
 // code (PSB_CORE_ONLY_KERNELS in CMakeLists.txt).
 //
 // One translation unit per backend (kernels/stencil5_mdspan/<backend>.cpp), compiled with that
-// backend's flags; see kernels/triad/triad.hpp for the conventions.
+// backend's flags; see kernels/stream/triad/triad.hpp for the conventions.
 #define PSB_DECLARE_STENCIL5_MDSPAN(backend)                                                          \
     void stencil5_mdspan(backends::backend, double *RESTRICT_KW dst, const double *RESTRICT_KW src, \
                          std::size_t rows, std::size_t cols, double c_center, double c_neighbor);

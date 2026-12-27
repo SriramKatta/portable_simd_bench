@@ -1,4 +1,4 @@
-#include "kernels/triad/triad.hpp"
+#include "kernels/stream/triad/triad.hpp"
 #include "tests/stream_test.hpp"
 
 namespace

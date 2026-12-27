@@ -1,7 +1,7 @@
 // Five-point stencil in ISPC over a row-major rows x cols grid of double; same contract as
 // kernels::stencil5_raw (kernels/stencil5_raw/stencil5_raw.hpp).
 //
-// Notes, see kernels/triad/triad.ispc for the background:
+// Notes, see kernels/stream/triad/triad.ispc for the background:
 //  * The rows are walked one at a time (uniform), each interior row segment [1, cols - 1)
 //    with foreach, in chunks of at most 2^30 elements so the foreach count fits an int32.
 //  * Rows are addressed with raw uniform pointers (north, centre, south, out) advanced by

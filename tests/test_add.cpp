@@ -1,4 +1,4 @@
-#include "kernels/add/add.hpp"
+#include "kernels/stream/add/add.hpp"
 #include "tests/stream_test.hpp"
 
 namespace

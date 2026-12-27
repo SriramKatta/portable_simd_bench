@@ -3,7 +3,7 @@
 #include <cstddef>
 
 #include "bench/stream.hpp"
-#include "kernels/copy/copy.hpp"
+#include "kernels/stream/copy/copy.hpp"
 
 namespace
 {

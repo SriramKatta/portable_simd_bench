@@ -3,7 +3,7 @@
 #include <cstddef>
 
 #include "bench/stream.hpp"
-#include "kernels/add/add.hpp"
+#include "kernels/stream/add/add.hpp"
 
 namespace
 {

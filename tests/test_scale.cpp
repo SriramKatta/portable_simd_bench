@@ -1,4 +1,4 @@
-#include "kernels/scale/scale.hpp"
+#include "kernels/stream/scale/scale.hpp"
 #include "tests/stream_test.hpp"
 
 namespace

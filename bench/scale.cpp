@@ -3,7 +3,7 @@
 #include <cstddef>
 
 #include "bench/stream.hpp"
-#include "kernels/scale/scale.hpp"
+#include "kernels/stream/scale/scale.hpp"
 
 namespace
 {

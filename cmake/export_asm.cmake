@@ -4,9 +4,9 @@
 #
 # For each C/C++ or ISPC source of <target> this writes
 #   ${PSB_ASM_DIR}/<source path relative to the target's source dir, .s>
-# e.g. build/asm/copy/xsimd.s, ready for OSACA / llvm-mca or for diffing backends.
+# e.g. build/asm/stream/copy/xsimd.s, ready for OSACA / llvm-mca or for diffing backends.
 # OUTPUT_NAME replaces the file stem of every output (directory kept): with
-# OUTPUT_NAME autovec, copy/reference.cpp is written to copy/autovec.s. Needed when
+# OUTPUT_NAME autovec, stream/copy/reference.cpp is written to stream/copy/autovec.s. Needed when
 # two targets compile the same source (see SOURCE_BACKEND in psb_add_backend).
 # SOURCES/OUTPUTS export only the listed sources of <target>, the i-th source to the
 # i-th path under PSB_ASM_DIR. Use it for generated sources, whose path relative to the

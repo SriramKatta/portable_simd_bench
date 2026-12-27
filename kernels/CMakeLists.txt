@@ -32,6 +32,14 @@ endif()
 
 add_library(kernels INTERFACE)
 
+# psb_kernel_paths(<var>): <var> is a list of paths <kernel>/<file>. Replace the leading
+# <kernel> by the kernel's directory, stream/<kernel> for those in PSB_STREAM_KERNELS.
+function(psb_kernel_paths var)
+    list(JOIN PSB_STREAM_KERNELS "|" stream)
+    list(TRANSFORM ${var} REPLACE "^(${stream})/" "stream/\\1/")
+    set(${var} ${${var}} PARENT_SCOPE)
+endfunction()
+
 # psb_add_backend(<backend> [AUTOVEC] [NO_ASM_EXPORT] [SOURCE_BACKEND <name>]
 #                 [KERNELS ...] [COMPILE_OPTIONS ...] [LINK_LIBRARIES ...])
 # The auto-vectorizer is off unless AUTOVEC is given, so that a new backend cannot
@@ -55,6 +63,7 @@ function(psb_add_backend backend)
         set(source_backend ${ARG_SOURCE_BACKEND})
     endif()
     list(TRANSFORM ARG_KERNELS APPEND /${source_backend}.cpp OUTPUT_VARIABLE sources)
+    psb_kernel_paths(sources)
     set(autovec_flags ${PSB_FLAGS_NO_AUTOVEC})
     if(ARG_AUTOVEC)
         set(autovec_flags "")
@@ -106,6 +115,7 @@ if(PSB_HAVE_ISPC)
 
     # Convention: kernels/<kernel>/<kernel>.ispc.
     list(TRANSFORM PSB_OPTIONAL_BACKEND_KERNELS REPLACE "(.+)" "\\1/\\1.ispc" OUTPUT_VARIABLE PSB_ISPC_SOURCES)
+    psb_kernel_paths(PSB_ISPC_SOURCES)
     psb_target_ispc_sources(kernels_ispc SOURCES ${PSB_ISPC_SOURCES})
     # The .ispc sources are compiled in kernels_ispc_ispc_objects: <kernel>/<kernel>.ispc
     # is exported to <kernel>/ispc.s.
@@ -127,6 +137,7 @@ if(PSB_HAVE_PYSTENCILS)
 
     # Convention: kernels/<kernel>/<kernel>_pystencils.py.
     list(TRANSFORM PSB_OPTIONAL_BACKEND_KERNELS REPLACE "(.+)" "\\1/\\1_pystencils.py" OUTPUT_VARIABLE PSB_PYSTENCILS_SCRIPTS)
+    psb_kernel_paths(PSB_PYSTENCILS_SCRIPTS)
     # pystencils_common.py is imported by every script, so editing it regenerates them.
     psb_target_pystencils_sources(kernels_pystencils SCRIPTS ${PSB_PYSTENCILS_SCRIPTS}
                                   DEPENDS pystencils_common.py)
@@ -139,6 +150,7 @@ if(PSB_HAVE_PYSTENCILS)
         string(REGEX REPLACE "_pystencils$" "" kernel "${stem}")
         list(APPEND psb_pystencils_asm "${kernel}/pystencils.s")
     endforeach()
+    psb_kernel_paths(psb_pystencils_asm)
     psb_export_asm(kernels_pystencils SOURCES ${psb_pystencils_generated} OUTPUTS ${psb_pystencils_asm})
     target_compile_definitions(kernels INTERFACE PSB_HAVE_PYSTENCILS)
 endif()

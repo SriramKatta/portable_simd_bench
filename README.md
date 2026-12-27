@@ -67,13 +67,13 @@ kernels/
   simd_isa.hpp            the vector ISA of simd_intrinsics (SVE, NEON, AVX-512F/AVX/SSE2), chosen once for all kernels
   pystencils_common.py    code shared by the pystencils generator scripts (--target, configuration)
   CMakeLists.txt          per-backend compiler flags (the flag policy lives here)
-  copy/, scale/, add/, triad/   one directory per kernel, all laid out like this:
+  stream/{copy,scale,add,triad}/   one directory per kernel, all laid out like this:
     copy.hpp              kernels::copy(backends::<tag>, dst, src, n), one overload per backend
     <backend>.cpp         one translation unit per backend (autovec has none: it compiles reference.cpp)
     copy.ispc             the kernel in ISPC; ispc.cpp forwards to it
     copy_pystencils.py    pystencils-sfg generator script; pystencils.cpp forwards to the generated code
 bench/
-  main.cpp                records compiler + flags in the benchmark context
+  main.cpp                shared by all bench_<kernel> executables; records compiler + flags in the benchmark context
   copy.cpp, scale.cpp, add.cpp, triad.cpp   Google Benchmark driver per kernel
   stream.hpp              what the drivers share: arrays with first touch, counters, the size range
   aligned_buffer.hpp      harness-owned aligned memory
@@ -128,7 +128,15 @@ directory fetches them again unless a shared cache is set, e.g.
 cmake -S . -B build
 cmake --build build -j8
 ctest --test-dir build --output-on-failure   # correctness of every backend
-./build/bench/simd_bench                     # all backends, all sizes
+./build/bench/bench_copy                     # one kernel: all backends, all sizes
+```
+
+Every kernel has its own benchmark executable, `build/bench/bench_<kernel>` (`bench_copy`,
+`bench_scale`, `bench_add`, `bench_triad`, `bench_stencil5_raw`, `bench_stencil5_mdspan`).
+`cmake --build build --target bench_copy` builds just that one. To run them all:
+
+```sh
+for b in build/bench/bench_*; do "$b"; done
 ```
 
 In the `cusolvermp-srkatta-dev` container the default `g++` is 8.5, so enable
@@ -143,15 +151,18 @@ cd ~/workspace/research_space/portable_simd_bench
 Useful benchmark invocations:
 
 ```sh
-# one kernel, selected backends, one size
-./build/bench/simd_bench --benchmark_filter='copy/(reference|xsimd)/1024$'
+# one backend, all sizes
+./build/bench/bench_copy --benchmark_filter='/xsimd/'
+
+# selected backends, one size
+./build/bench/bench_copy --benchmark_filter='/(reference|xsimd)/1024$'
 
 # stable numbers: pin to a core, repeat, interleave, keep the medians
-taskset -c 23 ./build/bench/simd_bench --benchmark_repetitions=5 \
+taskset -c 23 ./build/bench/bench_copy --benchmark_repetitions=5 \
     --benchmark_report_aggregates_only=true --benchmark_enable_random_interleaving=true
 
 # keep results together with the compiler and flags that produced them
-./build/bench/simd_bench --benchmark_out=copy.json --benchmark_out_format=json
+./build/bench/bench_copy --benchmark_out=copy.json --benchmark_out_format=json
 ```
 
 Benchmarks are named `<kernel>/<backend>/<n>`. Sizes run from 2^8 to 2^24
@@ -177,10 +188,10 @@ with exactly the flags that backend is built with:
 ```sh
 cmake --build build --target asm              # all backends, all kernels
 cmake --build build --target asm_kernels_xsimd   # one backend
-diff build/asm/copy/xsimd.s build/asm/copy/highway.s
+diff build/asm/stream/copy/xsimd.s build/asm/stream/copy/highway.s
 ```
 
-Output goes to `build/asm/<kernel>/<backend>.s`. By default each file is run through
+Output goes to `build/asm/<kernel>/<backend>.s` (`stream/<kernel>/` for the STREAM kernels, as in `kernels/`). By default each file is run through
 `c++filt`, so symbols read as `kernels::copy(backends::xsimd, double*, ...)` rather than
 `_ZN7kernels4copy...`. Demangled names contain spaces and parentheses, which assemblers
 reject; configure with `-DPSB_ASM_DEMANGLE=OFF` to get files that OSACA and llvm-mca
@@ -330,10 +341,10 @@ against a stand-in for the generated function. The `asm` export compiles the gen
 Add a kernel `foo`:
 
 1. `kernels/foo/foo.hpp`, with the signature written once as a `PSB_DECLARE_FOO(backend)` macro and
-   stamped out with `PSB_FOR_EACH_BACKEND` (see `kernels/copy/copy.hpp`), and `kernels/foo/<backend>.cpp` for each (no `autovec.cpp`: `autovec` compiles `reference.cpp`).
+   stamped out with `PSB_FOR_EACH_BACKEND` (see `kernels/stream/copy/copy.hpp`), and `kernels/foo/<backend>.cpp` for each (no `autovec.cpp`: `autovec` compiles `reference.cpp`).
    `simd_intrinsics.cpp` uses the vector type and operations of `kernels/simd_isa.hpp` for every ISA; add an operation there if the kernel needs one it lacks.
-2. Append `foo` to `PSB_KERNELS` in the top-level `CMakeLists.txt`. The kernel libraries, the benchmark and
-   the test are all built from that one list.
+2. Append `foo` to `PSB_KERNELS` in the top-level `CMakeLists.txt`. The kernel libraries, the benchmark
+   `bench_foo` and the test `test_foo` are all built from that one list.
 3. Optional: an ISPC version is `kernels/foo/foo.ispc` plus `kernels/foo/ispc.cpp`, a pystencils version is
    `kernels/foo/foo_pystencils.py` plus `kernels/foo/pystencils.cpp`; when those backends are enabled the
    build picks the files up automatically. A kernel without them goes into `PSB_CORE_ONLY_KERNELS`, and its

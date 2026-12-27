@@ -56,6 +56,9 @@ include(cmake/export_asm.cmake)
 # The kernel list, written once: kernels/, bench/ and tests/ all derive their sources
 # from it (kernels/<kernel>/, bench/<kernel>.cpp, tests/test_<kernel>.cpp).
 set(PSB_KERNELS copy scale add triad stencil5_raw stencil5_mdspan)
+# The STREAM kernels: their directory is kernels/stream/<kernel>/ instead of
+# kernels/<kernel>/. Benchmark and test names do not include stream/.
+set(PSB_STREAM_KERNELS copy scale add triad)
 # Kernels implemented only for the core (C++) backends, not for ispc and pystencils.
 # stencil5_mdspan compares mdspan indexing against stencil5_raw's pointer arithmetic,
 # which does not apply to backends that generate their own indexing code.

@@ -3,7 +3,7 @@
 #include <cstddef>
 
 #include "bench/stream.hpp"
-#include "kernels/triad/triad.hpp"
+#include "kernels/stream/triad/triad.hpp"
 
 namespace
 {

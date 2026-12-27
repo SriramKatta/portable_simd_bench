@@ -1,4 +1,4 @@
-#include "kernels/copy/copy.hpp"
+#include "kernels/stream/copy/copy.hpp"
 #include "tests/stream_test.hpp"
 
 namespace
