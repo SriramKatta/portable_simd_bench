@@ -1,5 +1,4 @@
-# One executable per kernel, bench_<kernel>, from bench/<kernel>.cpp. main.cpp is the same
-# for all of them and compiled once.
+# One executable per kernel, bench_<kernel>; main.cpp is shared and compiled once.
 add_library(bench_main OBJECT main.cpp)
 target_link_libraries(bench_main PUBLIC benchmark::benchmark)
 target_compile_options(bench_main PRIVATE ${PSB_WARNING_FLAGS})

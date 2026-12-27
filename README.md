@@ -206,7 +206,7 @@ can take as input. Switches:
 
 `psb_export_asm(<target>)` in `cmake/export_asm.cmake` does the work and is
 called from `psb_add_backend`, so new kernels and backends are exported without
-further changes. It can be called on any other library target as well. For ispc and
+further changes. For ispc and
 pystencils, whose C++ files only forward the call, the kernel code itself is exported
 instead: the `.ispc` sources and the generated `.cpp` files (`SOURCES`/`OUTPUTS`).
 
@@ -273,9 +273,7 @@ ISPC was installed has "not found" cached and will not look again.
 `kernels/<kernel>/ispc.cpp` defines `kernels::<kernel>(backends::ispc, ...)` and forwards to
 it through the header the ISPC compiler generates, so the benchmark and test drive it like
 any other backend (`copy/ispc/<n>`). The `.ispc` sources are compiled by
-`psb_target_ispc_sources(<target> SOURCES <a.ispc>... [ISPC_TARGET <t>] [COMPILE_OPTIONS <opt>...])`
-in `cmake/ispc.cmake`, which can be used on any other library target as well
-(once per target; the source file names must be unique).
+`psb_target_ispc_sources(<target> <a.ispc>...)` in `cmake/ispc.cmake`.
 
 `PSB_ISPC_TARGET` defaults to `host`. For `double` kernels pick the gang width
 on purpose: an `-x16` target handles 16 doubles (two 512-bit registers) per
@@ -316,9 +314,8 @@ backend's flags. `kernels/<kernel>/pystencils.cpp` defines
 `kernels::<kernel>(backends::pystencils, ...)` and forwards to it; a `static_assert`
 there stops the build if the generated signature is not the expected one.
 The generation is done by
-`psb_target_pystencils_sources(<target> SCRIPTS <x.py>... [PYSTENCILS_TARGET <t>] [SCRIPT_ARGS <arg>...] [DEPENDS <file>...])`
-in `cmake/pystencils.cmake`, which can be used on any other library target as
-well (the script names must be unique). `DEPENDS` names further files the generation depends on;
+`psb_target_pystencils_sources(<target> SCRIPTS <x.py>... [DEPENDS <file>...])`
+in `cmake/pystencils.cmake`. `DEPENDS` names further files the generation depends on;
 `kernels/CMakeLists.txt` passes `pystencils_common.py`, so editing it regenerates every kernel.
 
 `PSB_PYSTENCILS_TARGET` (default `CurrentCPU`) selects the pystencils SIMD
@@ -343,7 +340,7 @@ Add a kernel `foo`:
 1. `kernels/foo/foo.hpp`, with the signature written once as a `PSB_DECLARE_FOO(backend)` macro and
    stamped out with `PSB_FOR_EACH_BACKEND` (see `kernels/stream/copy/copy.hpp`), and `kernels/foo/<backend>.cpp` for each (no `autovec.cpp`: `autovec` compiles `reference.cpp`).
    `simd_intrinsics.cpp` uses the vector type and operations of `kernels/simd_isa.hpp` for every ISA; add an operation there if the kernel needs one it lacks.
-2. Append `foo` to `PSB_KERNELS` in the top-level `CMakeLists.txt`. The kernel libraries, the benchmark
+2. Add `foo` to `PSB_KERNELS` in the top-level `CMakeLists.txt`. The kernel libraries, the benchmark
    `bench_foo` and the test `test_foo` are all built from that one list.
 3. Optional: an ISPC version is `kernels/foo/foo.ispc` plus `kernels/foo/ispc.cpp`, a pystencils version is
    `kernels/foo/foo_pystencils.py` plus `kernels/foo/pystencils.cpp`; when those backends are enabled the

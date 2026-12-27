@@ -1,5 +1,4 @@
-# One executable and one ctest test per kernel (tests/test_<kernel>.cpp);
-# tests/stream_test.hpp is shared.
+# One executable and one ctest test per kernel.
 foreach(kernel IN LISTS PSB_KERNELS)
     add_executable(test_${kernel} test_${kernel}.cpp)
     target_link_libraries(test_${kernel} PRIVATE kernels)
